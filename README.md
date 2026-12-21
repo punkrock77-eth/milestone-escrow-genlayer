@@ -1,4 +1,4 @@
-# MilestoneEscrow — adjudicated milestone escrow for GenLayer
+# MilestoneEscrow
 
 A standalone Intelligent Contract primitive: one deployment hosts many
 independent client/worker agreements, each funded up front in GEN and split
@@ -8,12 +8,11 @@ client stays silent past the review window — GenLayer validators fetch the
 public evidence, score each criterion independently, and must agree on the
 verdict before funds move.
 
-This is not a demo wrapper around an LLM. Deterministic code owns custody,
-accounting, deadlines and access control; consensus owns exactly one
-subjective question — *how well does this evidence satisfy this rubric?* —
-and the settlement bands, revision rounds and timeouts around that answer
-are what make it reusable for freelance work, grants, bounties, procurement
-or any staged deliverable.
+The split of labour is the whole design: deterministic code owns custody,
+accounting, deadlines and access control, and consensus answers exactly one
+subjective question - how well does this evidence satisfy this rubric?
+Everything else (settlement bands, revision rounds, timeouts) exists to
+make that one answer safe to pay on.
 
 ## Why it needs GenLayer
 
@@ -68,7 +67,7 @@ Settlement bands from the consensus score:
 - Bookkeeping is updated before any transfer is emitted, and each milestone
   settles exactly once.
 
-## Liveness guarantees
+## Timeouts and exits
 
 - Client approves → full release, no consensus needed.
 - Client rejects → anyone can trigger adjudication; the worker always gets
@@ -125,7 +124,7 @@ access control, approval, adjudicated full/partial/revise outcomes,
 cancellation, review-window gating, and validator replay: a validator whose
 independent scoring disagrees must refuse the leader's verdict.
 
-## Limitations (stated plainly)
+## Limitations
 
 - Evidence must be publicly fetchable; private deliverables need a public
   proof page (repo, hosted demo, signed statement) to be adjudicable.
