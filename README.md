@@ -27,20 +27,40 @@ with appeals built into the state machine as bounded revision rounds.
 `adjudicate(agreement_id, milestone_index)` runs a custom equivalence
 principle via `gl.vm.run_nondet`:
 
-1. **Leader** fetches the evidence URL (`gl.nondet.web.render`), then asks
-   the model to score every rubric criterion `0 / 50 / 100` with a short
-   rationale. Evidence content is explicitly framed as untrusted data, so
-   instructions embedded in a submitted page are scored, not obeyed.
-2. The weighted score (basis points) is **recomputed deterministically**
-   from the per-criterion scores. An LLM-supplied total is never trusted,
-   and a leader whose total does not match its own criterion scores is
-   rejected by validators.
-3. **Each validator independently re-fetches the evidence and re-scores the
+1. Evidence is **frozen at submit**: `evidence_root` (sha256 of the stored
+   URL + note) commits to the evidence pointer, the milestone leaves
+   `pending`, and neither party can swap the pointer afterwards — only a
+   `revise` verdict clears it for a fresh submission.
+2. **Leader** fetches the stored evidence URL (`gl.nondet.web.render`),
+   then asks the model to score every rubric criterion in discrete slots
+   `0 / 50 / 100` with a short rationale. Scores are strictly validated
+   (exactly the rubric ids, values only in {0, 50, 100}; nothing is
+   snapped or clamped). Spec, note, rejection reason and evidence content
+   are framed as untrusted data, so instructions embedded in a submitted
+   page are scored, not obeyed, and cannot change weights, verdict bands
+   or the payout formula.
+3. The weighted score (basis points), verdict and payout are
+   **recomputed deterministically** from the slot vector by one helper,
+   `_payout_for`: a single integer formula with exactly one rounding step
+   (floor at the final division; the weighted score is an exact integer
+   sum). The LLM is outside the payout path — it only fills slots. An
+   LLM/leader-supplied total is never trusted.
+4. **Each validator independently re-fetches the evidence and re-scores the
    rubric**, then accepts the leader only if:
+   - the fetched evidence body hashes identically to the leader's,
    - the verdict bucket is identical,
-   - weighted scores differ by at most 1500 bps (15 points), and
-   - no single criterion differs by more than one step (50).
-4. Errors are classified (`[EXPECTED]` / `[EXTERNAL]` / `[TRANSIENT]` /
+   - weighted scores differ by at most 1500 bps (15 points),
+   - no single criterion differs by more than one step (50), and
+   - **the leader's recomputed integer payout exactly equals the
+     validator's independently computed payout** — for partial verdicts
+     and every other verdict. Score tolerance is not money tolerance:
+     on a 10,000-wei milestone with weights 70/30 and no revisions left,
+     validator scores (50,50) pay 5,000 wei and must refuse leader scores
+     (50,100) paying 6,500 wei, even though both are "partial". This
+     exact-payout-equality rule is the fix for the settlement gap found
+     in review of the first submission. The rounding remainder always
+     refunds to the client, so paid + refunded == milestone amount.
+5. Errors are classified (`[EXPECTED]` / `[EXTERNAL]` / `[TRANSIENT]` /
    `[LLM_ERROR]`); LLM misbehaviour forces leader rotation instead of
    locking in a malformed verdict.
 
@@ -119,16 +139,43 @@ pytest tests/direct/ -v
 
 The contract pins the v0.4 GenVM runner
 (`py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0`), which
-Studio and Testnet Bradbury ship. Direct tests cover funding validation,
-access control, approval, adjudicated full/partial/revise outcomes,
-cancellation, review-window gating, and validator replay: a validator whose
-independent scoring disagrees must refuse the leader's verdict.
+Studio and Testnet Bradbury ship. Direct tests (20) cover funding validation,
+access control, approval, adjudicated full/partial/revise/refund outcomes,
+cancellation, review-window gating, the reviewer exact-payout replay
+(10,000 wei, 70/30: validator (50,50) refuses leader (50,100), accepts
+(50,50)), one-slot deviation, odd-amount rounding remainder, invalid
+scores rejected without snapping, injection evidence not moving payout,
+frozen evidence root, changed-evidence-body disagreement, and verdict
+replay rejection.
 
 ## Limitations
 
-- Evidence must be publicly fetchable; private deliverables need a public
-  proof page (repo, hosted demo, signed statement) to be adjudicable.
+- Evidence must be publicly fetchable and effectively static; private
+  deliverables need a public proof page (repo, hosted demo, signed
+  statement) to be adjudicable. The frozen root commits to the evidence
+  pointer (URL + note), not the remote page body: a page that changes
+  between leader and validator fetches causes disagreement/rotation, and
+  a page changed before adjudication is judged as fetched.
+- Criterion slots are ternary (0/50/100), not boolean: partial credit is
+  a deliberate product choice, and consensus safety comes from exact
+  equality of the derived integer payout rather than unanimity on the
+  slot vector. Validator votes are signed by GenLayer consensus itself;
+  the contract cannot (and does not claim to) collect per-slot validator
+  signatures.
 - Rubric quality bounds judgement quality: vague criteria produce vague
   scores. The contract enforces structure (weights, bounds), not taste.
 - Testnet primitive: GEN on testnet has no value. Do not custody real funds
   until GenLayer mainnet and an independent audit exist.
+
+## Structure
+
+```
+contracts/milestone_escrow.py   GenLayer Intelligent Contract
+tests/direct/                   direct-mode pytest suite
+requirements.txt                genvm-linter, genlayer-test, pytest
+SUBMISSION.md                   submission notes
+```
+
+Verified for this revision: `genvm-lint check` PASS (10 methods) and
+`pytest tests/direct/ -q` 20 passed. Re-run both before claiming a
+further change works.

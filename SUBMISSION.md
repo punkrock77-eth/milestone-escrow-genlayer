@@ -4,50 +4,37 @@
 
 MilestoneEscrow: rubric-scored milestone escrow with validator adjudication
 
-## Description
+## Description (961 characters, limit 1000)
 
-MilestoneEscrow is a standalone Intelligent Contract primitive for staged,
-evidence-based payment: freelance milestones, grant tranches, bounties, or
-any deliverable that is paid when work is shown to meet a spec. One
-deployment hosts many independent client/worker agreements. Each agreement
-is funded up front in GEN (creation and funding are atomic — the value sent
-must equal the sum of milestone amounts exactly) and split into milestones,
-where every milestone carries a weighted acceptance rubric: named criteria
-whose weights sum to 100.
+MilestoneEscrow is a standalone Intelligent Contract for staged, evidence-based payment. One deployment hosts many client/worker agreements, funded atomically in GEN and split into milestones with weighted acceptance rubrics (weights sum to 100). Deterministic code owns custody, accounting, deadlines and settlement; consensus owns one question: how well public evidence meets each criterion. Validators independently re-fetch the frozen evidence pointer, score discrete 0/50/100 slots, and must match the leader's exact integer payout — recomputed deterministically, one rounding step, remainder refunded to the client — not just the verdict bucket. This fixes the reviewed partial-settlement gap (5,000 vs 6,500 wei both passing). Evidence is untrusted data; the LLM only scores criteria, never payout. Bands: ≥80% full, 40–80% revise/proportional, <40% revise/refund. Limits: public static evidence, rubric quality bounds judgement, testnet only, unaudited.
 
-The contract draws a deliberate boundary around consensus. Deterministic
-code owns custody, accounting (funded == released + refunded + still_locked
-at all times), deadlines, access control and settlement. GenLayer consensus
-owns exactly one subjective question: how well does the public evidence at
-the submitted URL satisfy each rubric criterion?
+## Evidence
 
-When the client rejects a submission — or stays silent past the review
-window, so pay cannot be locked by inaction — anyone can trigger
-adjudication. The leader fetches the evidence and scores every criterion
-0/50/100; the weighted score is then recomputed deterministically from
-those per-criterion scores, never taken from the model. Each validator
-independently re-fetches the same evidence and re-scores the same rubric,
-accepting the leader only if the verdict bucket is identical, weighted
-scores are within 15 points, and no single criterion differs by more than
-one step. Evidence pages are framed as untrusted data in the prompt, so
-instructions embedded in a submitted page are evaluated, not obeyed, and
-LLM errors are classified so malformed verdicts force leader rotation
-instead of locking in.
+- GitHub Repository: https://github.com/punkrock77-eth/milestone-escrow-genlayer
+- GenLayer Explorer Contract: https://explorer-studio.genlayer.com/address/0xb9A20b07385a25b36A561652D012f153F5dF1c02
 
-Settlement follows published bands: at least 80% releases the milestone in
-full; 40–80% sends the worker back for a bounded revision round, or settles
-proportionally with the remainder refunded once revisions are exhausted;
-below 40% refunds the client after the same revision opportunity. The
-client can always approve directly without consensus, cancel for a full
-refund before work starts, and unsubmitted milestones refund after the
-deadline — while submitted work can never be timed out, only adjudicated.
+## What changed in this resubmission
 
-The package includes readable single-file source pinned to the v0.4 GenVM
-runner, a README explaining the state design and consensus rule, and
-direct-mode tests covering funding validation, access control, approval,
-adjudicated full/revise/partial outcomes, cancellation, review-window
-gating, and validator replay showing that a validator whose independent
-scoring disagrees refuses the leader's verdict. Known limits are stated in
-the README: evidence must be publicly fetchable, rubric quality bounds
-judgement quality, and this is a testnet primitive not yet audited for real
-funds.
+The first submission was rejected for a settlement-equivalence gap: on a
+disputed 10,000-wei milestone (weights 70/30, no revisions left), validator
+scores (50,50) accepted leader scores (50,50) or (50,100); both partial
+verdicts settled, paying the worker 5,000 or 6,500 wei. This revision
+requires the leader's recomputed integer payout to exactly equal each
+validator's independently computed payout, for partial and all other
+verdicts, via one shared deterministic helper (`_payout_for`, single
+rounding step, remainder refunded to the client). Also added: strict
+0/50/100 slot validation (no snapping), frozen evidence root at submit
+with leader/validator evidence-hash equality, hardened untrusted-data
+framing, and regression tests replaying the reviewer's exact numbers
+(validator (50,50) refuses leader (50,100), accepts (50,50)), plus
+one-slot deviation, odd-amount rounding, invalid-score, injection,
+changed-evidence and replay tests. 20 direct tests pass; genvm-lint PASS.
+
+Adopted from external settlement review: frozen evidence root, discrete
+slots with exact derived-payout equality, single-rounding integer
+formula, LLM outside the payout path. Not adopted: boolean-only slots
+(partial credit is deliberate; exact payout equality is the consensus
+guard) and per-slot validator signatures (GenLayer consensus signs
+validator votes; the contract cannot collect slot signatures). The frozen
+root commits to the evidence pointer, not the remote page body — stated
+plainly in the README limitations.
