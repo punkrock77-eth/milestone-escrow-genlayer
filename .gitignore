@@ -1,3 +1,13 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Local environment and secrets: never commit credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+.venv/
+.coverage
+.DS_Store
